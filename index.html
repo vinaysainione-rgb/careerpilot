@@ -84,4 +84,24 @@ profileForm.addEventListener('submit',e=>{e.preventDefault();const p=Object.from
 $('profileReset').onclick=()=>{if(confirm('Restore the original resume-based draft?')){localStorage.removeItem(PROFILE_KEY);profileForm.reset();$('profileSaved').textContent='Resume-based draft restored. Review and save it.'}};
 readProfile();
 
+
+const STOPWORDS=new Set('the and for with from that this are will have has you your our their they them who what when where how all any can may must should would could about into over under than then also such not be to of in on at as is a an or by we it its'.split(' '));
+function matchTokens(s){return [...new Set(String(s||'').toLowerCase().replace(/[^a-z0-9+#.\\s-]/g,' ').split(/\\s+/).filter(w=>w.length>2&&!STOPWORDS.has(w)))];}
+function analyseMatch(){
+ const desc=$('jobDescription').value.trim();
+ if(desc.length<80){$('matchOutput').innerHTML='<div class="notice">Please paste a fuller job description (at least 80 characters) for a meaningful comparison.</div>';return;}
+ let p={};try{p=JSON.parse(localStorage.getItem(PROFILE_KEY)||'{}')}catch(e){}
+ const profileText=[p.headline,p.designation,p.experience,p.qualifications,p.industries,p.skills,p.achievements,p.roles].join(' ');
+ const profileTerms=new Set(matchTokens(profileText));const jobTerms=matchTokens(desc);
+ const matched=jobTerms.filter(w=>profileTerms.has(w));const gaps=jobTerms.filter(w=>!profileTerms.has(w));
+ const coverage=jobTerms.length?matched.length/jobTerms.length:0;
+ const roleTerms=matchTokens(p.roles||'');const roleHits=roleTerms.filter(w=>jobTerms.includes(w)).length;
+ const score=Math.max(0,Math.min(98,Math.round(30+coverage*60+Math.min(10,roleHits*2))));
+ const strengths=matched.slice(0,16),missing=gaps.slice(0,16);
+ const level=score>=75?'Strong keyword alignment':score>=55?'Moderate keyword alignment':'Limited keyword alignment';
+ $('matchOutput').innerHTML='<div class="matchresult"><div class="scoreline"><div class="scorecircle">'+score+'</div><div><strong>'+level+'</strong><div class="profilehint">Indicative keyword score out of 100 — not a hiring prediction.</div></div></div><div class="matchcols"><div><h4>Matching terms</h4><ul>'+(strengths.length?strengths.map(x=>'<li>'+esc(x)+'</li>').join(''):'<li>No clear matching terms found.</li>')+'</ul></div><div><h4>Terms to review</h4><ul>'+(missing.length?missing.map(x=>'<li>'+esc(x)+'</li>').join(''):'<li>No unmatched terms found.</li>')+'</ul></div></div><p class="matchnote">This offline tool compares keywords only. It cannot assess context, seniority, quality of experience, eligibility or sponsorship. Review the complete requirements manually.</p><div class="actions"><button class="btn small" id="saveMatchedJob">Save to opportunity tracker</button></div></div>';
+ $('saveMatchedJob').onclick=()=>{const title=$('matchTitle').value.trim()||'Untitled opportunity';jobs.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),title,company:$('matchCompany').value.trim(),location:'',source:'Other job board',url:'',status:'Shortlisted',notes:'Offline keyword match score: '+score+'/100. Review matching terms and gaps.\\n\\n'+desc,created:new Date().toISOString()});save();$('matchOutput').insertAdjacentHTML('beforeend','<p class="status">Saved to your opportunity tracker.</p>');};
+}
+$('analyseJob').addEventListener('click',analyseMatch);
+$('clearAnalysis').addEventListener('click',()=>{$('jobDescription').value='';$('matchTitle').value='';$('matchCompany').value='';$('matchOutput').innerHTML='';});
 </script></body></html>
